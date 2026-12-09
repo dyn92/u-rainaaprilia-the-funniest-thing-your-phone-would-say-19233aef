@@ -57,6 +57,28 @@ def validate(line: str) -> None:
         raise ValueError("line contains a control character")
 
 
+def write_entry(line: str, output: str) -> None:
+    """Write the line to ``output`` and verify the bytes on disk.
+
+    Creates the parent directory when the path has one, writes the line
+    as UTF-8 with no newline translation, then reads the file back and
+    compares it character for character. Raises ValueError when the
+    bytes on disk differ from the line that was meant to be written, so
+    a silent short write or an encoding surprise fails loudly instead of
+    leaving a wrong entry behind.
+    """
+    parent = os.path.dirname(output)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(output, "w", encoding="utf-8", newline="") as fh:
+        fh.write(line)
+
+    with open(output, "r", encoding="utf-8", newline="") as fh:
+        on_disk = fh.read()
+    if on_disk != line:
+        raise ValueError("entry.txt on disk does not match the line")
+
+
 def main() -> int:
     validate(LINE)
 
@@ -71,16 +93,10 @@ def main() -> int:
     except (AttributeError, ValueError):
         pass
 
-    parent = os.path.dirname(output)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(output, "w", encoding="utf-8", newline="") as fh:
-        fh.write(LINE)
-
-    with open(output, "r", encoding="utf-8", newline="") as fh:
-        on_disk = fh.read()
-    if on_disk != LINE:
-        print("error: entry.txt on disk does not match the line", file=sys.stderr)
+    try:
+        write_entry(LINE, output)
+    except ValueError as exc:
+        print("error: %s" % exc, file=sys.stderr)
         return 1
 
     print("wrote %d characters to %s" % (len(LINE), output))
